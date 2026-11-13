@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ERC20 Transfer Indexer</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: system-ui, sans-serif
+        }
+
+        body {
+            background: #111827;
+            color: #e5e7eb;
+            padding: 24px;
+            max-width: 1000px;
+            margin: 0 auto
+        }
+
+        h1 {
+            font-size: 24px;
+            margin-bottom: 20px;
+            color: #fff
+        }
+
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 24px
+        }
+
+        input {
+            flex: 1;
+            padding: 12px 14px;
+            border-radius: 8px;
+            border: 1px solid #374151;
+            background: #1f2937;
+            color: #fff;
+            font-size: 14px
+        }
+
+        button {
+            padding: 12px 20px;
+            border-radius: 8px;
+            border: none;
+            background: #2563eb;
+            color: #fff;
+            cursor: pointer;
+            font-weight: 500
+        }
+
+        button:hover {
+            background: #1d4ed8
+        }
+
+        .tip {
+            margin: 12px 0;
+            color: #9ca3af;
+            font-size: 14px
+        }
+
+        .empty {
+            padding: 40px;
+            text-align: center;
+            color: #9ca3af
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #1f2937;
+            border-radius: 10px;
+            overflow: hidden
+        }
+
+        th,
+        td {
+            padding: 14px;
+            text-align: left;
+            border-bottom: 1px solid #374151;
+            font-size: 13px
+        }
+
+        th {
+            background: #111827;
+            color: #d1d5db
+        }
+
+        .hash {
+            color: #60a5fa;
+            cursor: pointer
+        }
+
+        .hash:hover {
+            text-decoration: underline
+        }
+
+        .tag {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            margin-left: 6px
+        }
+
+        .tag-normal {
+            background: #374151;
+            color: #e5e7eb
+        }
+
+        .tag-deposit {
+            background: #065f46;
+            color: #a7f3d0
+        }
+
+        .copy {
+            color: #9ca3af;
+            margin-left: 6px;
+            cursor: pointer
+        }
+    </style>
+</head>
+
+<body>
+    <h1>ERC20 转账记录查询</h1>
+    <div class="search-box">
+        <input id="addressInput" placeholder="输入钱包地址，例如 0x..." />
+        <button id="queryBtn">查询</button>
+    </div>
+    <div class="tip" id="tip"></div>
+    <div id="result"></div>
+
+    <script>
+        // ========== 配置 ==========
+        const API_BASE = "http://localhost:3000";
+        // 替换成你部署的 TokenBankV2 合约地址（小写）
+        const BANK_V2_ADDR = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
+        const DECIMALS = 18n;
+        // ==========================
+
+        const $ = s => document.querySelector(s);
+        const $$ = s => document.querySelectorAll(s);
+        const addressInput = $("#addressInput");
+        const queryBtn = $("#queryBtn");
+        const tipEl = $("#tip");
+        const resultEl = $("#result");
+
+        function formatAmount(rawStr) {
+            const raw = BigInt(rawStr);
+            const divisor = 10n ** DECIMALS;
+            const integer = raw / divisor;
+            const fraction = raw % divisor;
+            if (fraction === 0n) return integer.toString();
+            let fracStr = fraction.toString().padStart(Number(DECIMALS), "0");
+            fracStr = fracStr.replace(/0+$/, "");
+            return `${integer}.${fracStr}`;
+        }
+
+        function copyText(text) {
+            navigator.clipboard.writeText(text);
+            tipEl.textContent = "✅ 已复制";
+            setTimeout(() => tipEl.textContent = "", 1500);
+        }
+
+        function getTag(from, to) {
+            if (to.toLowerCase() === BANK_V2_ADDR.toLowerCase()) {
+                return `<span class="tag tag-deposit">存入BankV2</span>`;
+            }
+            return `<span class="tag tag-normal">普通转账</span>`;
+        }
+
+        async function fetchRecords(address) {
+            tipEl.textContent = "加载中...";
+            resultEl.innerHTML = "";
+            try {
+                const res = await fetch(`${API_BASE}/api/transfers/${address}`);
+                const json = await res.json();
+                if (json.code !== 0) {
+                    tipEl.textContent = `❌ ${json.msg}`;
+                    return;
+                }
+                const list = json.data;
+                if (!list || list.length === 0) {
+                    tipEl.textContent = "";
+                    resultEl.innerHTML = `<div class="empty">暂无转账记录</div>`;
+                    return;
+                }
+                tipEl.textContent = `共 ${list.length} 条记录`;
+                let html = `
+    <table>
+      <thead>
+        <tr>
+          <th>区块号</th>
+          <th>From</th>
+          <th>To</th>
+          <th>金额</th>
+          <th>交易类型</th>
+          <th>TxHash</th>
+        </tr>
+      </thead>
+      <tbody>
+    `;
+                for (const item of list) {
+                    const amt = formatAmount(item.value);
+                    const tag = getTag(item.from_addr, item.to_addr);
+                    html += `
+        <tr>
+          <td>${item.block_number}</td>
+          <td>
+            ${item.from_addr.slice(0, 6)}...${item.from_addr.slice(-4)}
+            <span class="copy" onclick='copyText("${item.from_addr}")'>📋</span>
+          </td>
+          <td>
+            ${item.to_addr.slice(0, 6)}...${item.to_addr.slice(-4)}
+            <span class="copy" onclick='copyText("${item.to_addr}")'>📋</span>
+          </td>
+          <td>${amt}</td>
+          <td>${tag}</td>
+          <td>
+            <span class="hash" onclick='copyText("${item.tx_hash}")'>
+              ${item.tx_hash.slice(0, 8)}...${item.tx_hash.slice(-6)}
+            </span>
+          </td>
+        </tr>
+      `;
+                }
+                html += "</tbody></table>";
+                resultEl.innerHTML = html;
+            } catch (err) {
+                tipEl.textContent = "❌ 请求失败，请检查后端服务是否启动";
+                console.error(err);
+            }
+        }
+
+        queryBtn.onclick = () => {
+            const addr = addressInput.value.trim();
+            if (!/^0x[a-fA-F0-9]{40}$/.test(addr)) {
+                tipEl.textContent = "❌ 地址格式非法";
+                return;
+            }
+            fetchRecords(addr);
+        };
+
+        // 回车查询
+        addressInput.onkeydown = e => {
+            if (e.key === "Enter") queryBtn.click();
+        }
+    </script>
+</body>
+
+</html>
