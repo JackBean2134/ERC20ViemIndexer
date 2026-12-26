@@ -155,6 +155,9 @@ curl http://localhost:3000/api/transfers/0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92
 ```
 
 ## 前端截图
+<img width="1915" height="828" alt="image" src="https://github.com/user-attachments/assets/7eb63091-ef66-4db8-bba4-1ed388393035" />
+
+
 
 在浏览器中输入钱包地址即可查询该地址的所有转账记录，支持区分"普通转账"和"存入 BankV2"两种交易类型。
 
